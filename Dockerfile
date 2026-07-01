@@ -55,14 +55,10 @@ RUN PDS_TARBALL=$(ls /tmp/atproto-pds-*.tgz | head -1) && \
 RUN corepack prepare --activate
 RUN pnpm install --production > /dev/null
 
-# Stage 3: Final image with Litestream
+# Stage 3: Final runtime image
 FROM node:20.20-alpine3.23
 
-RUN apk add --update dumb-init sqlite bash curl rclone
-
-# Add Litestream for continuous SQLite backup to R2
-ADD https://github.com/benbjohnson/litestream/releases/download/v0.3.13/litestream-v0.3.13-linux-amd64.tar.gz /tmp/litestream.tar.gz
-RUN tar -xzf /tmp/litestream.tar.gz -C /usr/local/bin/ && rm /tmp/litestream.tar.gz
+RUN apk add --update dumb-init sqlite bash curl
 
 # Avoid zombie processes, handle signal forwarding
 ENTRYPOINT ["dumb-init", "--"]
@@ -70,10 +66,8 @@ ENTRYPOINT ["dumb-init", "--"]
 WORKDIR /app
 COPY --from=build /app /app
 COPY --from=build /tmp/goat-build /usr/local/bin/goat
-COPY litestream-base.yml /etc/litestream-base.yml
 COPY entrypoint.sh /usr/local/bin/entrypoint.sh
-COPY actor-backup.sh /usr/local/bin/actor-backup.sh
-RUN chmod +x /usr/local/bin/entrypoint.sh /usr/local/bin/actor-backup.sh
+RUN chmod +x /usr/local/bin/entrypoint.sh
 
 EXPOSE 3000
 ENV PDS_PORT=3000
@@ -81,9 +75,6 @@ ENV NODE_ENV=production
 # potential perf issues w/ io_uring on this version of node
 ENV UV_USE_IO_URING=0
 
-# Litestream wraps the PDS process — it replicates WAL changes continuously
-# and forwards signals to the child process for graceful shutdown.
-# If LITESTREAM_ACCESS_KEY_ID is not set, fall back to running PDS directly.
 CMD ["entrypoint.sh"]
 
 LABEL org.opencontainers.image.source=https://github.com/grishaLR/pds
