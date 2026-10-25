@@ -1,8 +1,8 @@
 # Stage 1: Build @atproto/pds from our fork
-FROM node:20.20-alpine3.23 AS atproto-build
+FROM node:22.23-alpine3.23 AS atproto-build
 
 RUN corepack enable
-RUN apk add --no-cache git python3 make g++
+RUN apk add --no-cache git python3 py3-setuptools make g++
 
 WORKDIR /atproto
 # Clone the fork — use ARG so CI can override the branch
@@ -19,7 +19,7 @@ RUN cd packages/oauth/oauth-provider && pnpm pack --pack-destination /tmp
 RUN cd packages/oauth/oauth-provider-ui && pnpm pack --pack-destination /tmp
 
 # Stage 2: Build goat + service
-FROM node:20.20-alpine3.23 AS build
+FROM node:22.23-alpine3.23 AS build
 
 RUN corepack enable
 
@@ -56,7 +56,7 @@ RUN corepack prepare --activate
 RUN pnpm install --production > /dev/null
 
 # Stage 3: Final runtime image
-FROM node:20.20-alpine3.23
+FROM node:22.23-alpine3.23
 
 RUN apk add --update dumb-init sqlite bash curl
 
