@@ -16,10 +16,15 @@ RUN corepack enable
 RUN apk add --no-cache git python3 py3-setuptools make g++
 
 WORKDIR /atproto
-# ATPROTO_BRANCH picks the fork branch; CACHE_BUST invalidates the clone layer.
-ARG ATPROTO_BRANCH=main
-ARG CACHE_BUST=1
-RUN git clone --depth 1 --branch ${ATPROTO_BRANCH} https://github.com/grishaLR/atproto.git .
+# ATPROTO_REF is a commit SHA (CI resolves the branch to one) or a branch name.
+# A SHA pins the build and changes the layer whenever the fork moves.
+ARG ATPROTO_REF=main
+RUN git init -q . && \
+    git remote add origin https://github.com/grishaLR/atproto.git && \
+    git fetch -q --depth 1 origin ${ATPROTO_REF} && \
+    git checkout -q FETCH_HEAD && \
+    git rev-parse HEAD > /tmp/atproto-rev && \
+    echo "building @atproto/pds from grishaLR/atproto@$(cat /tmp/atproto-rev)"
 RUN corepack prepare --activate
 RUN pnpm install --frozen-lockfile
 RUN pnpm --filter @atproto/pds... run build
@@ -36,8 +41,9 @@ RUN corepack enable
 WORKDIR /app
 COPY ./service ./
 
-# protoimsg: swap the npm @atproto/pds for our fork's tarballs. The lockfile
-# pins the npm versions, so it is dropped and regenerated here.
+# protoimsg: swap the npm @atproto/pds for our fork's tarballs. The lockfile is
+# kept, so pnpm re-resolves only what the swap needs (the @atproto/* packages)
+# and every other dependency stays pinned.
 COPY --from=atproto-build /tmp/atproto-pds-*.tgz /tmp/
 COPY --from=atproto-build /tmp/atproto-oauth-provider-*.tgz /tmp/
 COPY --from=atproto-build /tmp/atproto-oauth-provider-ui-*.tgz /tmp/
@@ -53,10 +59,10 @@ RUN PDS_TARBALL=$(ls /tmp/atproto-pds-*.tgz | head -1) && \
       pkg.pnpm.overrides['@atproto/oauth-provider'] = 'file:${OAUTH_TARBALL}'; \
       pkg.pnpm.overrides['@atproto/oauth-provider-ui'] = 'file:${UI_TARBALL}'; \
       fs.writeFileSync('package.json', JSON.stringify(pkg, null, 2) + '\n'); \
-    " && \
-    rm -f pnpm-lock.yaml
+    "
+COPY --from=atproto-build /tmp/atproto-rev /app/ATPROTO_REV
 RUN corepack prepare --activate
-RUN pnpm install --production > /dev/null
+RUN pnpm install --production --no-frozen-lockfile > /dev/null
 
 # Uses assets from build stage to reduce build size
 FROM node:24.22.1-alpine3.23
@@ -83,6 +89,9 @@ ENV UV_USE_IO_URING=0
 CMD ["node", "--enable-source-maps", "index.ts"]
 
 LABEL org.opencontainers.image.source=https://github.com/grishaLR/pds
+# The exact atproto commit is also in /app/ATPROTO_REV.
+ARG ATPROTO_REF=main
+LABEL app.protoimsg.atproto.ref=${ATPROTO_REF}
 LABEL org.opencontainers.image.description="protoimsg AT Protocol PDS"
 LABEL org.opencontainers.image.licenses=MIT
 

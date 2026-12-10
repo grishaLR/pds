@@ -52,6 +52,16 @@ jobs:
           username: ${{ env.USERNAME }}
           password: ${{ env.PASSWORD }}
 
+      - name: Resolve atproto fork commit
+        id: atproto
+        env:
+          BRANCH: ${{ github.event.inputs.atproto_branch || 'main' }}
+        run: |
+          sha=$(git ls-remote https://github.com/grishaLR/atproto.git "refs/heads/$BRANCH" | cut -f1)
+          if [ -z "$sha" ]; then echo "branch $BRANCH not found in grishaLR/atproto"; exit 1; fi
+          echo "Building @atproto/pds from grishaLR/atproto@$sha ($BRANCH)" >> "$GITHUB_STEP_SUMMARY"
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+
       - name: Extract Docker metadata
         id: meta
         uses: docker/metadata-action@v6
@@ -79,5 +89,4 @@ jobs:
           cache-to: type=gha,mode=max
           no-cache: ${{ github.event.inputs.no_cache == 'true' }}
           build-args: |
-            ATPROTO_BRANCH=${{ github.event.inputs.atproto_branch || 'main' }}
-            CACHE_BUST=${{ github.run_id }}
+            ATPROTO_REF=${{ steps.atproto.outputs.sha }}
