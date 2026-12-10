@@ -87,15 +87,15 @@ function main {
   # Check for a supported distribution.
   SUPPORTED_OS="false"
   if [[ "${DISTRIB_ID}" == "ubuntu" ]]; then
-    if [[ "${DISTRIB_CODENAME}" == "focal" ]]; then
-      SUPPORTED_OS="true"
-      echo "* Detected supported distribution Ubuntu 20.04 LTS"
-    elif [[ "${DISTRIB_CODENAME}" == "jammy" ]]; then
+    if [[ "${DISTRIB_CODENAME}" == "jammy" ]]; then
       SUPPORTED_OS="true"
       echo "* Detected supported distribution Ubuntu 22.04 LTS"
     elif [[ "${DISTRIB_CODENAME}" == "noble" ]]; then
       SUPPORTED_OS="true"
       echo "* Detected supported distribution Ubuntu 24.04 LTS"
+    elif [[ "${DISTRIB_CODENAME}" == "resolute" ]]; then
+      SUPPORTED_OS="true"
+      echo "* Detected supported distribution Ubuntu 26.04 LTS"
     fi
   elif [[ "${DISTRIB_ID}" == "debian" ]]; then
     if [[ "${DISTRIB_CODENAME}" == "bullseye" ]]; then
@@ -111,7 +111,7 @@ function main {
   fi
 
   if [[ "${SUPPORTED_OS}" != "true" ]]; then
-    echo "Sorry, only Ubuntu 20.04, 22.04, 24.04, and Debian 11, 12, and 13 are supported by this installer. Exiting..."
+    echo "Sorry, only Ubuntu 22.04, 24.04, 26.04, and Debian 11, 12, and 13 are supported by this installer. Exiting..."
     exit 1
   fi
 
@@ -329,7 +329,7 @@ PDS_ADMIN_PASSWORD=${PDS_ADMIN_PASSWORD}
 PDS_PLC_ROTATION_KEY_K256_PRIVATE_KEY_HEX=$(eval "${GENERATE_K256_PRIVATE_KEY_CMD}")
 PDS_DATA_DIRECTORY=${PDS_DATADIR}
 PDS_BLOBSTORE_DISK_LOCATION=${PDS_DATADIR}/blocks
-PDS_BLOB_UPLOAD_LIMIT=104857600
+PDS_BLOB_UPLOAD_LIMIT=314572800
 PDS_DID_PLC_URL=${PDS_DID_PLC_URL}
 PDS_BSKY_APP_VIEW_URL=${PDS_BSKY_APP_VIEW_URL}
 PDS_BSKY_APP_VIEW_DID=${PDS_BSKY_APP_VIEW_DID}
@@ -338,6 +338,8 @@ PDS_REPORT_SERVICE_DID=${PDS_REPORT_SERVICE_DID}
 PDS_CRAWLERS=${PDS_CRAWLERS}
 LOG_ENABLED=true
 PDS_RATE_LIMITS_ENABLED=true
+# Invite codes must stay required on any PDS reachable from the internet.
+# Disabling them lets anyone script mass signups on your server. See README.
 PDS_INVITE_REQUIRED=true
 PDS_CONFIG
 

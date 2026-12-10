@@ -2,11 +2,21 @@
   "name": "pds",
   "private": true,
   "version": "0.0.0",
-  "description": "Service entrypoint for protoimsg personal data server (fork of bluesky-social/pds)",
-  "packageManager": "pnpm@8.15.9",
-  "main": "index.js",
+  "type": "module",
+  "description": "Service entrypoint for atproto personal data server",
+  "packageManager": "pnpm@10.34.1",
+  "main": "index.ts",
   "license": "MIT",
   "dependencies": {
-    "@atproto/pds": "0.4.219"
+    "@atproto/lex": "^0.6.0",
+    "@atproto/pds": "0.6.0"
+  },
+  "devDependencies": {
+    "@types/express": "^4.17.25"
+  },
+  "pnpm": {
+    "onlyBuiltDependencies": [
+      "better-sqlite3"
+    ]
   }
 }

@@ -20,19 +20,37 @@ curl \
   --output "${COMPOSE_TEMP_FILE}" \
   "${COMPOSE_URL}"
 
-sed --in-place "s|/pds|${PDS_DATADIR}|g" "${PDS_DATADIR}/compose.yaml"
+sed --in-place "s|/pds|${PDS_DATADIR}|g" "${COMPOSE_TEMP_FILE}"
 
-if cmp --quiet "${COMPOSE_FILE}" "${COMPOSE_TEMP_FILE}"; then
-  echo "PDS is already up to date"
+if ! cmp --quiet "${COMPOSE_FILE}" "${COMPOSE_TEMP_FILE}"; then
+  echo "* Updating PDS compose file"
+  mv "${COMPOSE_TEMP_FILE}" "${COMPOSE_FILE}"
+else
   rm --force "${COMPOSE_TEMP_FILE}"
-  exit 0
 fi
 
-echo "* Updating PDS"
-mv "${COMPOSE_TEMP_FILE}" "${COMPOSE_FILE}"
+echo "* Pulling latest PDS image"
+docker compose --project-directory "${PDS_DATADIR}" pull
 
 echo "* Restarting PDS"
 systemctl restart pds
+
+PDS_ENV_FILE="${PDS_DATADIR}/pds.env"
+if grep --quiet --extended-regexp '^\s*(PDS_INVITE_REQUIRED=(false|0)|PDS_UNSAFE_DISABLE_INVITE_CODES=(true|1))\s*$' "${PDS_ENV_FILE}" 2>/dev/null; then
+  cat <<WARNING >&2
+
+*****************************************************************
+* WARNING: invite codes are disabled in ${PDS_ENV_FILE}
+*
+* Anyone on the internet can create accounts on this PDS with an
+* automated script. This is only safe for local development and
+* testing. To allow public signups, keep invite codes required
+* and issue them from your own signup flow. See:
+* https://github.com/bluesky-social/pds#why-invite-codes-should-stay-enabled
+*****************************************************************
+
+WARNING
+fi
 
 cat <<MESSAGE
 PDS has been updated

@@ -5,9 +5,8 @@
 
 ## What changed in this fork
 
-- **Custom `@atproto/pds` build** — The Dockerfile clones our [atproto fork](https://github.com/grishaLR/atproto), builds the PDS package from source, and installs it as a tarball. This pulls in rebranded emails, Prometheus metrics, and SQLite tuning from the atproto fork.
-- **Litestream backup** — Continuous WAL replication of the three core SQLite databases (`account.sqlite`, `sequencer.sqlite`, `did_cache.sqlite`) to Cloudflare R2.- **Per-actor backup** — A cron script (`actor-backup.sh`) runs every 6 hours, backing up all per-actor `store.db` files to a local tar archive (last 2 kept).
-- **GitHub Actions CI** — Builds and pushes the Docker image to `ghcr.io/grishalr/pds` on push to `main`.
+- **Custom `@atproto/pds` build**: the Dockerfile clones our [atproto fork](https://github.com/grishaLR/atproto) (CI pins it to a commit SHA, recorded in the image label `app.protoimsg.atproto.ref` and in `/app/ATPROTO_REV`), builds `@atproto/pds` from source and installs it as a tarball. The fork adds a protoimsg landing page, extra `/xrpc/_health` fields (uptime, disk use, account count), SQLite read pragmas, parallel backlink lookups, and unreserves the `games` handle.
+- **GitHub Actions CI**: builds and pushes the image to `ghcr.io/grishalr/pds` on push to `main`.
 
 ---
 
@@ -39,17 +38,20 @@ Head over to the [ATProto Touchers Discord](https://discord.atprotocol.dev/) to 
     - [Open your cloud firewall for HTTP and HTTPS](#open-your-cloud-firewall-for-http-and-https)
     - [Configure DNS for your domain](#configure-dns-for-your-domain)
     - [Check that DNS is working as expected](#check-that-dns-is-working-as-expected)
-    - [Installing on Ubuntu 20.04/22.04/24.04 and Debian 11/12/13](#installing-on-ubuntu-200422042404-and-debian-111213)
+    - [Installing on Ubuntu 22.04/24.04/26.04 and Debian 11/12/13](#installing-on-ubuntu-220424042604-and-debian-111213)
     - [Verifying that your PDS is online and accessible](#verifying-that-your-pds-is-online-and-accessible)
     - [goat CLI](#goat-cli)
     - [Creating an account](#creating-an-account)
     - [Creating an account using an invite code](#creating-an-account-using-an-invite-code)
+    - [Why invite codes are required](#why-invite-codes-are-required)
     - [Using the Bluesky app with your PDS](#using-the-bluesky-app-with-your-pds)
     - [Setting up SMTP](#setting-up-smtp)
       - [Common SMTP issues](#common-smtp-issues)
     - [Logging](#logging)
+    - [Monitoring and metrics](#monitoring-and-metrics)
     - [Updating your PDS](#updating-your-pds)
     - [Environment Variables](#environment-variables)
+    - [Customizing the appearance](#customizing-the-appearance)
     - [Migrating your PDS](#migrating-your-pds)
     - [Fixing a Relay desync](#fixing-a-relay-desync)
   - [License](#license)
@@ -156,7 +158,7 @@ Examples to check (record type `A`):
 
 These should all return your server's public IP.
 
-### Installing on Ubuntu 20.04/22.04/24.04 and Debian 11/12/13
+### Installing on Ubuntu 22.04/24.04/26.04 and Debian 11/12/13
 
 Note that this script assumes a relatively "fresh" VPS that is not also concurrently hosting a web server or anything else on port 80/443. If you intend to run a PDS alongside an existing webserver on the same VPS, you will not want to use this install script.
 
@@ -226,8 +228,6 @@ Save this password, it will not be displayed again.
 
 After installation, your PDS should be live and accessible on the web. You can check if your server is online and healthy by making a request to `https://your-domain.net/xrpc/_health` (the healthcheck endpoint). You should see a JSON response with a version, like:
 
-Visit `https://your-domain.net/xrpc/_health` in your browser. You should see a JSON response with a version, like:
-
 ```
 {"version":"0.2.2-beta.2"}
 ```
@@ -266,6 +266,18 @@ docker exec pds goat pds admin --admin-password PDS_ADMIN_PASSWORD create-invite
 ```
 
 When creating an account using the app, enter this invite code.
+
+### Why invite codes are required
+
+A PDS that does not require invite codes will create an account for anyone who calls `com.atproto.server.createAccount`. Spammers look for these servers and use scripts to register large numbers of accounts on them. This harms the network, and it harms you: Relays notice hosts whose account counts grow abnormally fast, and may throttle or block them.
+
+To let people sign up for your PDS, keep invite codes required and issue them from your own signup flow. For example, a small web app that you run can:
+
+1. Intermediate signups using methods like email confirmation, a CAPTCHA, a waitlist, a payment, or manual approval.
+2. Call `com.atproto.server.createInviteCode` on your PDS from your server, with `useCount` set to `1`. Keep `PDS_ADMIN_PASSWORD` on the server and never send it to the browser.
+3. Use the code to call `com.atproto.server.createAccount`.
+
+This keeps you in control of who can create accounts on your PDS and how fast.
 
 ### Using the Bluesky app with your PDS
 
@@ -336,9 +348,23 @@ You can also change the minimum level of logs to be printed (default: `info`):
 LOG_LEVEL=debug
 ```
 
+### Monitoring and metrics
+
+The PDS can report metrics over [OpenTelemetry](https://opentelemetry.io/): host-level things like CPU, memory and disk, alongside PDS-level things like accounts created, sign-ins, OAuth grants, and XRPC request rate and latency.
+
+The [`monitoring/`](./monitoring) directory in this repo contains a self-contained Prometheus + Grafana + node_exporter stack and a ready-made Grafana dashboard. It is entirely optional, runs separately from the main PDS stack, and is not affected by `pdsadmin update`.
+
+```bash
+curl -sL https://github.com/bluesky-social/pds/archive/refs/heads/main.tar.gz \
+  | tar xz --strip-components=1 pds-main/monitoring
+cd monitoring && docker compose up --detach
+```
+
+You then add some `OTEL_*` variables to `/pds/pds.env` and restart the PDS. Everything binds to `127.0.0.1`, so you can reach Grafana over an SSH tunnel rather than opening ports. See [monitoring/README.md](./monitoring/README.md) for a walkthrough.
+
 ### Updating your PDS
 
-It is recommended that you keep your PDS up to date with new versions. You can use the `pdsadmin` tool to update your PDS.
+It is recommended that you keep your PDS up to date with new versions. This repo sets up [watchtower](https://github.com/nicholas-fedor/watchtower), which handles automatic updates. You can also use the `pdsadmin` tool to manually update your PDS.
 
 ```bash
 sudo pdsadmin update
@@ -354,7 +380,7 @@ sudo pdsadmin update
 | `PDS_PLC_ROTATION_KEY_K256_PRIVATE_KEY_HEX` | None                               |
 | `PDS_DATA_DIRECTORY`                        | `/pds`                             |
 | `PDS_BLOBSTORE_DISK_LOCATION`               | `/pds/blocks`                      |
-| `PDS_BLOB_UPLOAD_LIMIT`                     | `104857600` (100MB)                |
+| `PDS_BLOB_UPLOAD_LIMIT`                     | `314572800` (300MB)                |
 | `PDS_DID_PLC_URL`                           | `https://plc.directory`            |
 | `PDS_BSKY_APP_VIEW_URL`                     | `https://api.bsky.app`             |
 | `PDS_BSKY_APP_VIEW_DID`                     | `did:web:api.bsky.app`             |
@@ -365,10 +391,54 @@ sudo pdsadmin update
 | `PDS_EMAIL_SMTP_URL`                        | None                               |
 | `PDS_EMAIL_FROM_ADDRESS`                    | None                               |
 | `PDS_CONTACT_EMAIL_ADDRESS`                 | None                               |
-| `PDS_PRIVACY_POLICY_URL`                    | None                               |
-| `PDS_TERMS_OF_SERVICE_URL`                  | None                               |
 | `PDS_RATE_LIMITS_ENABLED`                   | `true`                             |
-| `PDS_INVITE_REQUIRED`                       | `true`                             |
+
+### Customizing the appearance
+
+Your PDS serves the sign-in, sign-up, authorization, and account-management screens. You can brand them with your service's name, logo, colors, and background by adding any of these to `pds.env`. **All are optional.** Unset colors fall back to the stock palette in the table below (a `#8338ec` primary), the service name defaults to `<hostname> PDS`, and the logo, footer links, and background simply don't appear.
+
+**Name, logo & footer links**
+
+| Environment Variable       | Description                                                 |
+| -------------------------- | ----------------------------------------------------------- |
+| `PDS_SERVICE_NAME`         | Name shown on the auth screens (defaults to `<hostname> PDS`). |
+| `PDS_LOGO_URL`             | URL of a logo image shown above the sign-in card.           |
+| `PDS_HOME_URL`             | "Home" footer link.                                         |
+| `PDS_PRIVACY_POLICY_URL`   | "Privacy Policy" footer link.                               |
+| `PDS_TERMS_OF_SERVICE_URL` | "Terms of Service" footer link.                             |
+| `PDS_SUPPORT_URL`          | "Support" footer link.                                      |
+
+**Colors.** Each accepts any CSS color, e.g. `#1083fe` or `rgb(16 131 254)`.
+
+| Environment Variable | Description                                 | Default   |
+| -------------------- | ------------------------------------------- | --------- |
+| `PDS_PRIMARY_COLOR`  | Accent for buttons and focus rings.         | `#8338ec` |
+| `PDS_ERROR_COLOR`    | Error states.                               | `#dc2626` |
+| `PDS_WARNING_COLOR`  | Warnings.                                   | `#ffab0f` |
+| `PDS_INFO_COLOR`     | Informational notices.                      | `#007aff` |
+| `PDS_SUCCESS_COLOR`  | Success states.                             | `#17cc88` |
+
+**Background images**
+
+| Environment Variable       | Description                                               |
+| -------------------------- | -------------------------------------------------------- |
+| `PDS_BACKGROUND_LIGHT_URL` | Image URL painted behind the auth card in **light** mode. |
+| `PDS_BACKGROUND_DARK_URL`  | Image URL painted behind the auth card in **dark** mode.  |
+
+The image fills the area behind the card (`cover`, centered) and is chosen by the visitor's light/dark preference. The card keeps its own opaque surface, so text stays legible over any image.
+
+**Tips:** Any common web image format works (WebP, AVIF, JPEG, PNG, SVG). Host it at a public **HTTPS** URL; like `PDS_LOGO_URL`, the auth pages only load images over `https:`. It loads on every sign-in and is scaled to fill the screen. Use a well-compressed image around 2000px wide and comfortably under 1 MB (a few hundred KB is ideal). Keep important detail away from the edges, since the image is cropped to fill.
+
+**Example**
+
+```bash
+# Appearance
+PDS_SERVICE_NAME="Alice's PDS"
+PDS_LOGO_URL="https://example.com/logo.png"
+PDS_PRIMARY_COLOR="#1083fe"
+PDS_BACKGROUND_LIGHT_URL="https://example.com/bg-light.jpg"
+PDS_BACKGROUND_DARK_URL="https://example.com/bg-dark.jpg"
+```
 
 ### Migrating your PDS
 
