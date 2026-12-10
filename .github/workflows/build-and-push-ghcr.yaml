@@ -9,9 +9,18 @@ on:
   push:
     branches:
       - main
-      - pdsv2
     tags:
       - v*
+  workflow_dispatch:
+    inputs:
+      no_cache:
+        description: 'Build without Docker cache'
+        type: boolean
+        default: true
+      atproto_branch:
+        description: 'Branch of grishaLR/atproto to build @atproto/pds from'
+        type: string
+        default: main
 env:
   REGISTRY: ghcr.io
   USERNAME: ${{ github.actor }}
@@ -50,6 +59,7 @@ jobs:
           images: |
             ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
           tags: |
+            type=raw,value=latest,enable={{is_default_branch}}
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}}
             type=sha,format=long
@@ -60,10 +70,14 @@ jobs:
         with:
           context: .
           push: ${{ github.event_name != 'pull_request' }}
-          platforms: linux/amd64,linux/arm64
+          platforms: linux/amd64
           file: ./Dockerfile
           tags: |
             ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
+          no-cache: ${{ github.event.inputs.no_cache == 'true' }}
+          build-args: |
+            ATPROTO_BRANCH=${{ github.event.inputs.atproto_branch || 'main' }}
+            CACHE_BUST=${{ github.run_id }}

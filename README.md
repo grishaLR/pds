@@ -1,3 +1,20 @@
+# PDS — protoimsg fork
+
+> [!IMPORTANT]
+> **This is an unofficial fork.** The upstream repository is [bluesky-social/pds](https://github.com/bluesky-social/pds). This fork is maintained by the [protoimsg](https://protoimsg.app) project and is not affiliated with or endorsed by Bluesky.
+
+## What changed in this fork
+
+- **Custom `@atproto/pds` build**: the Dockerfile clones our [atproto fork](https://github.com/grishaLR/atproto) (branch `ATPROTO_BRANCH`), builds `@atproto/pds` from source and installs it as a tarball. The fork adds a protoimsg landing page, extra `/xrpc/_health` fields (uptime, disk use, account count), SQLite read pragmas, parallel backlink lookups, and unreserves the `games` handle.
+- **GitHub Actions CI**: builds and pushes the image to `ghcr.io/grishalr/pds` on push to `main`.
+- `recover-actor.js`: a manual tool to rebuild a missing actor store for an existing DID. It is not part of the image.
+
+---
+
+*Everything below is from the original upstream README.*
+
+---
+
 # PDS
 
 Welcome to the repository for the official Bluesky PDS (Personal Data Server). This repository includes container images and documentation designed to assist technical people with hosting a Bluesky PDS.
